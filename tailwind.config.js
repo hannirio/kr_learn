@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ['./www/index.html', './www/app.js'],
+  content: ['./www/index.html', './www/app.js', './www/backup.js', './www/mobile.js', './www/study.js'],
   theme: {
     extend: {
       fontFamily: {

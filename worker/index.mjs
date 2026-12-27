@@ -1,3 +1,5 @@
+import { handleTutor } from './tutor.mjs';
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -8,6 +10,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
+    if (url.pathname === '/api/tutor') return handleTutor(request, env);
     if (url.pathname === '/api/tts') {
       if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -67,7 +70,7 @@ async function handleTTS(request, url, ctx) {
     },
   });
 
-  if (!upstreamRes.ok) {
+  if (!upstreamRes.ok || !/^audio\//i.test(upstreamRes.headers.get('content-type') || '')) {
     return new Response(JSON.stringify({ error: `Upstream TTS failed: ${upstreamRes.status}` }), {
       status: 502,
       headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
@@ -75,6 +78,7 @@ async function handleTTS(request, url, ctx) {
   }
 
   const audioBuffer = await upstreamRes.arrayBuffer();
+  if (!audioBuffer.byteLength) return new Response('Empty audio', { status: 502, headers: CORS_HEADERS });
   const response = new Response(audioBuffer, {
     status: 200,
     headers: {

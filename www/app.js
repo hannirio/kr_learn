@@ -1,20 +1,6 @@
-/**
- * 《延世韩国语 1》交互式学习工作台 - 核心逻辑 (ES6)
- * 支持动态课程扩展：只需向 LESSONS 数组中追加新课程 JSON 路径即可
- */
-const LESSONS = [
-  'data/book1/lesson1.json',
-  'data/book1/lesson2.json',
-  'data/book1/lesson3.json',
-  'data/book1/lesson4.json',
-  'data/book1/lesson5.json',
-  'data/book1/lesson6.json',
-  'data/book1/lesson7.json',
-  'data/book1/lesson8.json',
-  'data/book1/lesson9.json',
-  'data/book1/lesson10.json',
-  'data/book2/lesson1.json'
-];
+// The catalog is generated from the JSON files by npm run build:catalog.
+const Progress = window.KRProgress;
+const LESSONS = window.KR_LESSONS.map(lesson => lesson.path);
 
 // Supabase 配置与客户端初始化
 const SUPABASE_URL = 'https://zunklmeqrqnzoqbxznun.supabase.co';
@@ -28,34 +14,15 @@ const supabaseClient = window.supabase
 const CLOUD_TTS_ORIGIN = 'https://kr-learn.riolearnkr.workers.dev';
 const TTS_CACHE_NAME = 'kr-learn-tts-v1';
 
-// 本地存储键名前缀
-const STORAGE_KEYS = {
-  MASTERY_PREFIX: 'kr_learn_mastery_lesson_',
-  QUIZ_SCORES: 'kr_learn_quiz_scores',
-  SPEECH_RATE: 'kr_learn_speech_rate',
-  ACTIVE_TAB: 'kr_learn_active_tab',
-  CURRENT_LESSON: 'kr_learn_current_lesson',
-  PENDING_SYNC: 'kr_learn_pending_sync'
-};
-
-// 全局应用状态
-const savedLesson = localStorage.getItem(STORAGE_KEYS.CURRENT_LESSON);
+// Only display preferences are shared on this device.
+const STORAGE_KEYS = { SPEECH_RATE: 'kr_learn_speech_rate', ACTIVE_TAB: 'kr_learn_active_tab' };
+let profile = null;
+let lessonRequest = null;
+let requestedPath = LESSONS[0];
+let rememberSelection = false;
 const state = {
-  currentLessonPath: LESSONS.includes(savedLesson) ? savedLesson : LESSONS[0],
+  currentLessonPath: LESSONS[0],
   lessonData: null,
-  lessonMetaCache: {
-    'data/book1/lesson1.json': { lesson_id: 1, title: '인사', title_cn: '问候' },
-    'data/book1/lesson2.json': { lesson_id: 2, title: '학교와 집', title_cn: '学校和家' },
-    'data/book1/lesson3.json': { lesson_id: 3, title: '가족과 친구', title_cn: '家人和朋友' },
-    'data/book1/lesson4.json': { lesson_id: 4, title: '음식', title_cn: '饮食' },
-    'data/book1/lesson5.json': { lesson_id: 5, title: '하루 생활', title_cn: '一天的生活' },
-    'data/book1/lesson6.json': { lesson_id: 6, title: '물건 사기', title_cn: '购物' },
-    'data/book1/lesson7.json': { lesson_id: 7, title: '교통', title_cn: '交通' },
-    'data/book1/lesson8.json': { lesson_id: 8, title: '전화', title_cn: '电话' },
-    'data/book1/lesson9.json': { lesson_id: 9, title: '날씨와 계절', title_cn: '天气和季节' },
-    'data/book1/lesson10.json': { lesson_id: 10, title: '휴일과 방학', title_cn: '节假日' },
-    'data/book2/lesson1.json': { lesson_id: 1, title: '소개', title_cn: '介绍' }
-  },
   activeTab: localStorage.getItem(STORAGE_KEYS.ACTIVE_TAB) || 'vocabulary',
 
   // TTS 语音状态
@@ -95,8 +62,7 @@ const state = {
   // 用户认证与云同步状态
   currentUser: null,
   authMode: 'signin', // 'signin' | 'signup'
-  pendingVerifyEmail: '',
-  lastSyncedUserId: null
+  pendingVerifyEmail: ''
 };
 
 // 说话人头像配色映射
@@ -151,11 +117,12 @@ document.addEventListener('DOMContentLoaded', () => {
   initTTS();
   initLessonSelect();
   bindGlobalEvents();
+  initBackups();
+  activateProfile(null);
   initAuth();
   initHotUpdate();
   updateRateButtonsUI();
   switchTab(state.activeTab, false);
-  loadLesson(state.currentLessonPath);
 });
 
 /**
@@ -165,13 +132,11 @@ function initLessonSelect() {
   const selectEl = document.getElementById('lesson-select');
   if (!selectEl) return;
 
-  selectEl.innerHTML = LESSONS.map((path, idx) => {
-    const cached = state.lessonMetaCache[path];
+  selectEl.innerHTML = LESSONS.map(path => {
+    const cached = Progress.byPath.get(path);
     const bookMatch = path.match(/book(\d+)\//);
     const bookPrefix = bookMatch ? `第 ${bookMatch[1]} 册 · ` : '';
-    const label = cached
-      ? `${bookPrefix}第 ${cached.lesson_id} 课 · ${cached.title} (${cached.title_cn})`
-      : `${bookPrefix}第 ${idx + 1} 课 (${path.split('/').pop()})`;
+    const label = `${bookPrefix}第 ${cached.lesson_id} 课 · ${cached.title} (${cached.title_cn})`;
     return `<option value="${escapeHtml(path)}" ${path === state.currentLessonPath ? 'selected' : ''}>${escapeHtml(label)}</option>`;
   }).join('');
 }
@@ -179,14 +144,18 @@ function initLessonSelect() {
 /**
  * 加载指定路径的课程 JSON 数据
  */
-async function loadLesson(lessonPath, skipCloudSync = false) {
+async function loadLesson(lessonPath, remember = true) {
+  const entry = Progress.byPath.get(lessonPath);
+  if (!entry) return;
+  if (state.lessonData) window.dispatchEvent(new Event('kr:beforeload'));
   stopAllSpeech();
-  state.currentLessonPath = lessonPath;
-  localStorage.setItem(STORAGE_KEYS.CURRENT_LESSON, lessonPath);
-  if (!skipCloudSync && state.currentUser && state.lastSyncedUserId === state.currentUser.id) {
-    syncProgressToCloud();
-  }
-
+  lessonRequest?.abort();
+  const request = lessonRequest = new AbortController();
+  requestedPath = lessonPath;
+  rememberSelection = remember;
+  if (remember) profile.selected = true;
+  document.getElementById('lesson-select').value = lessonPath;
+  state.lessonData = null;
   const loadingEl = document.getElementById('loading-state');
   const errorEl = document.getElementById('error-state');
   const panels = document.querySelectorAll('.tab-panel');
@@ -196,13 +165,24 @@ async function loadLesson(lessonPath, skipCloudSync = false) {
   panels.forEach(p => p.classList.add('hidden'));
 
   try {
-    const response = await fetch(lessonPath, { cache: 'no-cache' });
+    const response = await fetch(lessonPath, { cache: 'no-cache', signal: request.signal });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: 无法加载 ${lessonPath}`);
     }
     const data = await response.json();
+    if (request !== lessonRequest) return;
+    if (data.lesson_id !== entry.lesson_id || !Array.isArray(data.vocabulary) ||
+        !Array.isArray(data.exercises) || data.vocabulary.length !== entry.words.length ||
+        data.exercises.length !== Object.keys(entry.questions).length ||
+        data.vocabulary.some(w => !entry.words.includes(w.id)) ||
+        data.exercises.some(q => q.answer_index !== entry.questions[q.id])) {
+      throw new Error('课程和目录版本不一致，请刷新后重试。');
+    }
+    state.currentLessonPath = lessonPath;
     applyLessonData(lessonPath, data);
+    if (remember) saveChange('last');
   } catch (err) {
+    if (request !== lessonRequest) return;
     console.error('加载课程 JSON 出错:', err);
     loadingEl.classList.add('hidden');
     errorEl.classList.remove('hidden');
@@ -220,18 +200,8 @@ async function loadLesson(lessonPath, skipCloudSync = false) {
  */
 function applyLessonData(lessonPath, data) {
   state.lessonData = data;
-  state.lessonMetaCache[lessonPath] = {
-    lesson_id: data.lesson_id,
-    title: data.title,
-    title_cn: data.title_cn
-  };
-
-  // 更新下拉菜单标题
   initLessonSelect();
-
-  // 读取该课在 localStorage 中的生词掌握记录与测验记录
-  loadMasteryFromStorage(data.lesson_id);
-  loadQuizAnswersFromStorage(lessonPath);
+  refreshRecords(false);
 
   // 重置筛选状态
   state.selectedPos = 'ALL';
@@ -273,6 +243,7 @@ function applyLessonData(lessonPath, data) {
   // 隐藏加载动画，展示当前激活的 Tab
   document.getElementById('loading-state').classList.add('hidden');
   switchTab(state.activeTab, false);
+  window.dispatchEvent(new CustomEvent('kr:lesson', { detail: { path: lessonPath } }));
 }
 
 /* ==========================================================================
@@ -383,75 +354,46 @@ function initTTS() {
   }
 }
 
-async function fetchOrGetCachedTTSBlob(text) {
-  const ttsUrl = getTTSEndpointUrl(text);
-
-  if ('caches' in window) {
-    try {
-      const cache = await caches.open(TTS_CACHE_NAME);
-      const cachedRes = await cache.match(ttsUrl);
-      if (cachedRes) {
-        return await cachedRes.blob();
-      }
-      const networkRes = await fetch(ttsUrl);
-      const contentType = networkRes.headers.get('content-type') || '';
-      if (!networkRes.ok || !contentType.includes('audio')) {
-        throw new Error(`TTS 请求失败 (${networkRes.status})`);
-      }
-      await cache.put(ttsUrl, networkRes.clone());
-      return await networkRes.blob();
-    } catch (err) {
-      // CacheStorage 不可用时降级直接请求
-      if (err && String(err.message || '').startsWith('TTS 请求失败')) {
-        throw err;
-      }
-    }
-  }
-
-  const res = await fetch(ttsUrl);
-  const contentType = res.headers.get('content-type') || '';
-  if (!res.ok || !contentType.includes('audio')) {
-    throw new Error(`TTS 请求失败 (${res.status})`);
-  }
-  return await res.blob();
+function fetchOrGetCachedTTSBlob(text) {
+  return window.KRAudio.get(text);
 }
 
-function playFallbackSystemTTS(text, handleFinish) {
+function playFallbackSystemTTS(text, handleFinish, rate, handleError) {
   const nativeTTS = getNativeTTSPlugin();
   if (nativeTTS && typeof state.nativeKoVoiceIndex === 'number') {
     nativeTTS.speak({
       text,
       lang: 'ko-KR',
-      rate: state.speechRate,
+      rate,
       pitch: 1.0,
       volume: 1.0,
       category: 'playback',
       voice: state.nativeKoVoiceIndex
-    }).then(handleFinish).catch(handleFinish);
+    }).then(handleFinish).catch(handleError);
     return;
   }
 
-  if ('speechSynthesis' in window) {
+  if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'ko-KR';
-    utterance.rate = state.speechRate;
+    utterance.rate = rate;
     utterance.pitch = 1.0;
     if (state.koVoice) {
       utterance.voice = state.koVoice;
     }
     utterance.onend = handleFinish;
-    utterance.onerror = handleFinish;
+    utterance.onerror = handleError;
     window.speechSynthesis.speak(utterance);
     return;
   }
 
-  handleFinish();
+  handleError();
 }
 
 /**
  * 朗读单条韩文文本，并高亮关联的 DOM 元素
  * @param {string} text 要朗读的韩文
- * @param {Object} options { highlightEls: HTMLElement[], buttonEl: HTMLElement, onEnd: Function, keepDialogueLoop: boolean }
+ * @param {Object} options { highlightEls, buttonEl, onEnd, onError, rate, keepDialogueLoop }
  */
 function speakKorean(text, options = {}) {
   if (!text) {
@@ -494,48 +436,35 @@ function speakKorean(text, options = {}) {
     stopBtn.classList.add('inline-flex');
   }
 
-  const handleFinish = () => {
-    if (currentSession !== state.speakSessionId) return;
+  const rate = Number.isFinite(options.rate) ? Math.min(2, Math.max(0.5, options.rate)) : state.speechRate;
+  let finished = false, fallback = false;
+  function finish(success) {
+    if (finished || currentSession !== state.speakSessionId) return;
+    finished = true;
     cleanupActiveAudio();
     clearSpeakingHighlights();
-    if (options.onEnd) {
-      options.onEnd();
-    }
-  };
-
+    if (!success && options.onError) options.onError();
+    else options.onEnd?.();
+  }
+  function useSystem() {
+    if (finished || fallback || currentSession !== state.speakSessionId) return;
+    fallback = true;
+    cleanupActiveAudio();
+    try { playFallbackSystemTTS(text, () => finish(true), rate, () => finish(false)); }
+    catch { finish(false); }
+  }
   fetchOrGetCachedTTSBlob(text)
-    .then((blob) => {
+    .then(blob => {
       if (currentSession !== state.speakSessionId) return;
-
-      const objectUrl = URL.createObjectURL(blob);
-      const audio = new Audio(objectUrl);
-      audio.playbackRate = state.speechRate;
-      audio.onloadedmetadata = () => {
-        audio.playbackRate = state.speechRate;
-      };
-      audio.onended = handleFinish;
-      audio.onerror = () => {
-        if (currentSession !== state.speakSessionId) return;
-        cleanupActiveAudio();
-        playFallbackSystemTTS(text, handleFinish);
-      };
-
-      activeAudio = audio;
-      activeAudioUrl = objectUrl;
-
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          if (currentSession !== state.speakSessionId) return;
-          cleanupActiveAudio();
-          playFallbackSystemTTS(text, handleFinish);
-        });
-      }
+      activeAudioUrl = URL.createObjectURL(blob);
+      const audio = activeAudio = new Audio(activeAudioUrl);
+      audio.playbackRate = rate;
+      audio.onloadedmetadata = () => { audio.playbackRate = rate; };
+      audio.onended = () => finish(true);
+      audio.onerror = useSystem;
+      return audio.play();
     })
-    .catch(() => {
-      if (currentSession !== state.speakSessionId) return;
-      playFallbackSystemTTS(text, handleFinish);
-    });
+    .catch(useSystem);
 }
 
 /**
@@ -743,40 +672,10 @@ function updateDialoguePlaybackUI() {
    4. TAB 1: 生词精学 (Vocabulary) 渲染与交互
    ========================================================================== */
 
-function loadMasteryFromStorage(lessonId) {
-  state.masteredIds.clear();
-  try {
-    const raw = localStorage.getItem(`${STORAGE_KEYS.MASTERY_PREFIX}${lessonId}`);
-    if (raw) {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) {
-        arr.forEach(id => state.masteredIds.add(id));
-      }
-    }
-  } catch (e) {
-    console.warn('读取生词掌握状态失败:', e);
-  }
-}
-
-function saveMasteryToStorage() {
-  if (!state.lessonData) return;
-  try {
-    const key = `${STORAGE_KEYS.MASTERY_PREFIX}${state.lessonData.lesson_id}`;
-    localStorage.setItem(key, JSON.stringify(Array.from(state.masteredIds)));
-  } catch (e) {
-    console.warn('保存生词掌握状态失败:', e);
-  }
-}
-
 function toggleVocabMastery(vocabId) {
-  if (state.masteredIds.has(vocabId)) {
-    state.masteredIds.delete(vocabId);
-  } else {
-    state.masteredIds.add(vocabId);
+  if (state.lessonData && saveChange('words', vocabId, !state.masteredIds.has(vocabId))) {
+    renderVocabulary();
   }
-  saveMasteryToStorage();
-  renderVocabulary();
-  syncProgressToCloud();
 }
 
 function renderPosFilters() {
@@ -877,7 +776,7 @@ function renderVocabulary() {
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-[11px] font-mono font-semibold text-slate-400">${escapeHtml(numLabel)}</span>
               <span class="text-xs font-semibold px-2 py-0.5 rounded-md border ${posCls}">${escapeHtml(item.pos || '词汇')}</span>
-              ${item.pronunciation_note ? `
+              ${item.pronunciation_note && !state.maskKorean ? `
                 <span class="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80 font-kr" title="韩语发音音变规则提示">
                   <svg class="w-3 h-3 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -1213,9 +1112,7 @@ function renderExercises() {
             } text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
               ${idx + 1}
             </span>
-            <h4 class="text-sm sm:text-base font-bold font-kr text-slate-900 leading-relaxed">
-              ${escapeHtml(ex.question)}
-            </h4>
+            <h4 class="text-sm sm:text-base font-bold font-kr text-slate-900 leading-relaxed">${escapeHtml(ex.question)}</h4>
           </div>
 
           ${isAnswered ? `
@@ -1314,7 +1211,7 @@ function updateQuizSummaryUI() {
     topProgressEl.textContent = `已答 ${answeredCount} / ${total} 题 · 答对 ${correctCount} 题`;
   }
   if (scoreNumEl) {
-    scoreNumEl.textContent = `${scorePct}分`;
+    scoreNumEl.textContent = !answeredCount ? '—' : answeredCount < total ? `${correctCount}/${answeredCount}` : `${scorePct}分`;
   }
 
   if (titleEl && subtitleEl) {
@@ -1354,7 +1251,7 @@ function bindGlobalEvents() {
   const retryBtn = document.getElementById('retry-load-btn');
   if (retryBtn) {
     retryBtn.addEventListener('click', () => {
-      loadLesson(state.currentLessonPath);
+      loadLesson(requestedPath, rememberSelection);
     });
   }
 
@@ -1414,9 +1311,8 @@ function bindGlobalEvents() {
   const resetMasteryBtn = document.getElementById('reset-vocab-mastery-btn');
   if (resetMasteryBtn) {
     resetMasteryBtn.addEventListener('click', () => {
-      state.masteredIds.clear();
-      saveMasteryToStorage();
-      renderVocabulary();
+      if (state.lessonData && confirm('重置本课的生词掌握记录？其他课程不受影响。') &&
+          saveChange('words')) renderVocabulary();
     });
   }
 
@@ -1502,10 +1398,8 @@ function bindGlobalEvents() {
   const resetQuizTop = document.getElementById('reset-quiz-top-btn');
   const resetQuizBottom = document.getElementById('reset-quiz-bottom-btn');
   const handleResetQuiz = () => {
-    state.quizAnswers = {};
-    saveQuizScoreToStorage();
-    renderExercises();
-    syncProgressToCloud();
+    if (state.lessonData && confirm('重新开始本课测验？当前答案将在本机备份。') &&
+        saveChange('quizzes')) renderExercises();
   };
   if (resetQuizTop) resetQuizTop.addEventListener('click', handleResetQuiz);
   if (resetQuizBottom) resetQuizBottom.addEventListener('click', handleResetQuiz);
@@ -1567,13 +1461,9 @@ function bindGlobalEvents() {
     if (quizOptBtn && !quizOptBtn.disabled) {
       const exId = quizOptBtn.dataset.exerciseId;
       const optIdx = parseInt(quizOptBtn.dataset.optionIndex, 10);
-      if (typeof state.quizAnswers[exId] === 'undefined') {
-        state.quizAnswers[exId] = optIdx;
-        const quizStatus = saveQuizScoreToStorage();
+      if (state.lessonData && state.quizAnswers[exId] === undefined &&
+          saveChange('quizzes', exId, optIdx)) {
         renderExercises();
-        if (quizStatus && quizStatus.completed) {
-          syncProgressToCloud();
-        }
       }
     }
   });
@@ -1583,7 +1473,7 @@ function switchTab(tabName, stopSpeechOnSwitch = true) {
   const validTabs = ['vocabulary', 'grammar', 'dialogues', 'exercises'];
   const target = validTabs.includes(tabName) ? tabName : 'vocabulary';
   state.activeTab = target;
-  localStorage.setItem(STORAGE_KEYS.ACTIVE_TAB, target);
+  if (stopSpeechOnSwitch) localStorage.setItem(profile.local.key + ':tab', target);
 
   if (stopSpeechOnSwitch) {
     stopAllSpeech();
@@ -1607,6 +1497,7 @@ function switchTab(tabName, stopSpeechOnSwitch = true) {
       panel.classList.toggle('hidden', t !== target);
     }
   });
+  window.dispatchEvent(new CustomEvent('kr:tab', { detail: { tab: target, manual: stopSpeechOnSwitch } }));
 }
 
 function updateRateButtonsUI() {
@@ -1645,8 +1536,8 @@ function updateVocabToolbarButtonsUI() {
     }
   };
 
-  applyActiveStyle(maskCnBtn, state.maskChinese, '已隐藏中文 (悬停查看)', '隐藏中文释义');
-  applyActiveStyle(maskKrBtn, state.maskKorean, '已隐藏韩文 (悬停查看)', '隐藏韩文');
+  applyActiveStyle(maskCnBtn, state.maskChinese, '已隐藏中文（点击查看）', '隐藏中文释义');
+  applyActiveStyle(maskKrBtn, state.maskKorean, '已隐藏韩文（点击查看）', '隐藏韩文');
   applyActiveStyle(unmasteredBtn, state.unmasteredOnly, '正在看未掌握生词', '仅看未掌握生词');
 }
 
@@ -1667,295 +1558,181 @@ function escapeHtml(str) {
    9. 用户认证 (Email Verification) 与 Supabase 云端进度同步
    ========================================================================== */
 
-function getAllQuizScoresFromStorage() {
+function notifyProgress(message) {
+  const box = document.getElementById('progress-alert');
+  box.textContent = message;
+  box.classList.toggle('hidden', !message);
+}
+
+function storageError(err) {
+  console.warn('无法保存进度', err);
+  notifyProgress('本机进度读写失败。本次操作未保存，请先导出备份并检查浏览器可用空间。');
+}
+
+function refreshRecords(render = true) {
+  if (!state.lessonData) return;
+  const doc = profile.local.read().doc;
+  const { words, answers } = Progress.view(doc, state.currentLessonPath);
+  const wordsChanged = state.masteredIds.size !== words.length || words.some(id => !state.masteredIds.has(id));
+  const answersChanged = Object.keys(answers).length !== Object.keys(state.quizAnswers).length ||
+    Object.keys(answers).some(id => answers[id] !== state.quizAnswers[id]);
+  state.masteredIds = new Set(words);
+  state.quizAnswers = answers;
+  if (render && wordsChanged) renderVocabulary();
+  if (render && answersChanged) renderExercises();
+}
+
+function saveChange(kind, id, value) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.QUIZ_SCORES);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch (e) {
-    console.warn('读取测验记录失败:', e);
-    return {};
+    const reset = kind !== 'last' && id === undefined;
+    profile.local.edit(doc => {
+      const path = state.currentLessonPath;
+      Progress.change(doc, kind, path, id, value);
+      if (kind === 'quizzes' && id) {
+        Progress.recordEvent(doc, { type: 'answer', at: Date.now(), path, id, value });
+      }
+    }, reset);
+    window.dispatchEvent(new Event('kr:progress'));
+    if (kind !== 'last') refreshRecords(false);
+    profile.selected = true;
+    scheduleSync();
+    return true;
+  } catch (err) {
+    storageError(err);
+    return false;
   }
 }
 
-function loadQuizAnswersFromStorage(lessonPath) {
-  const allScores = getAllQuizScoresFromStorage();
-  const entry = allScores[lessonPath];
-  if (entry && entry.answers && typeof entry.answers === 'object') {
-    state.quizAnswers = { ...entry.answers };
-  } else {
-    state.quizAnswers = {};
+window.KRStudyData = {
+  owner: () => profile?.local.owner || 'guest',
+  read() {
+    const doc = profile?.local.read().doc || Progress.empty();
+    return { doc, events: doc.events };
+  },
+  annotations: () => Progress.annotations(profile.local.read().doc),
+  annotate(key, patch) {
+    return updateStudyData(doc => Progress.annotate(doc, key, patch));
+  },
+  record(event) {
+    return updateStudyData(doc => Progress.recordEvent(doc, event));
   }
-}
+};
 
-function saveQuizScoreToStorage() {
-  if (!state.lessonData) return null;
-  const exercises = state.lessonData.exercises || [];
-  const total = exercises.length;
-  const answeredCount = Object.keys(state.quizAnswers).length;
-  let correctCount = 0;
-  exercises.forEach(ex => {
-    if (state.quizAnswers[ex.id] === ex.answer_index) {
-      correctCount++;
-    }
-  });
-  const scorePct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
-  const completed = total > 0 && answeredCount === total;
-
-  const allScores = getAllQuizScoresFromStorage();
-  if (answeredCount === 0) {
-    delete allScores[state.currentLessonPath];
-  } else {
-    allScores[state.currentLessonPath] = {
-      answers: { ...state.quizAnswers },
-      score: scorePct,
-      correct: correctCount,
-      total,
-      completed,
-      updatedAt: new Date().toISOString()
-    };
-  }
-
+function updateStudyData(update) {
   try {
-    localStorage.setItem(STORAGE_KEYS.QUIZ_SCORES, JSON.stringify(allScores));
-  } catch (e) {
-    console.warn('保存测验记录失败:', e);
+    profile.local.edit(update);
+    window.dispatchEvent(new Event('kr:progress'));
+    scheduleSync();
+    return true;
+  } catch (err) {
+    storageError(err);
+    return false;
   }
-  return { scorePct, correctCount, total, completed };
-}
-
-function collectLocalMasteredVocab() {
-  const result = {};
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key && key.startsWith(STORAGE_KEYS.MASTERY_PREFIX)) {
-      const lessonId = key.slice(STORAGE_KEYS.MASTERY_PREFIX.length);
-      try {
-        const arr = JSON.parse(localStorage.getItem(key));
-        if (Array.isArray(arr)) {
-          result[lessonId] = arr;
-        }
-      } catch (e) {
-        console.warn('解析生词掌握记录失败:', key, e);
-      }
-    }
-  }
-  return result;
-}
-
-function hasPendingCloudSync() {
-  return localStorage.getItem(STORAGE_KEYS.PENDING_SYNC) === '1';
-}
-
-function setPendingCloudSync(pending) {
-  if (pending) {
-    localStorage.setItem(STORAGE_KEYS.PENDING_SYNC, '1');
-  } else {
-    localStorage.removeItem(STORAGE_KEYS.PENDING_SYNC);
-  }
-}
-
-function mergeMasteredVocab(localMap, cloudMap) {
-  const merged = {};
-  const lessonIds = new Set([
-    ...Object.keys(localMap || {}),
-    ...Object.keys(cloudMap || {})
-  ]);
-  lessonIds.forEach((lessonId) => {
-    const localIds = Array.isArray(localMap?.[lessonId]) ? localMap[lessonId] : [];
-    const cloudIds = Array.isArray(cloudMap?.[lessonId]) ? cloudMap[lessonId] : [];
-    const combined = Array.from(new Set([...cloudIds, ...localIds]));
-    if (combined.length > 0) {
-      merged[lessonId] = combined;
-    }
-  });
-  return merged;
-}
-
-function mergeQuizScores(localScores, cloudScores) {
-  const merged = {};
-  const lessonPaths = new Set([
-    ...Object.keys(localScores || {}),
-    ...Object.keys(cloudScores || {})
-  ]);
-  lessonPaths.forEach((path) => {
-    const localItem = localScores?.[path];
-    const cloudItem = cloudScores?.[path];
-    if (localItem && cloudItem) {
-      const localTime = Date.parse(localItem.updatedAt || '') || 0;
-      const cloudTime = Date.parse(cloudItem.updatedAt || '') || 0;
-      if (localTime !== cloudTime) {
-        merged[path] = localTime >= cloudTime ? localItem : cloudItem;
-      } else {
-        const localCount = Object.keys(localItem.answers || {}).length;
-        const cloudCount = Object.keys(cloudItem.answers || {}).length;
-        merged[path] = localCount >= cloudCount ? localItem : cloudItem;
-      }
-    } else if (localItem || cloudItem) {
-      merged[path] = localItem || cloudItem;
-    }
-  });
-  return merged;
 }
 
 function setSyncDotState(status) {
   const dot = document.getElementById('auth-sync-dot');
-  const syncIcon = document.getElementById('auth-sync-icon');
-  if (syncIcon) {
-    if (status === 'syncing') {
-      syncIcon.classList.add('animate-spin');
-    } else {
-      syncIcon.classList.remove('animate-spin');
-    }
-  }
-  if (!dot) return;
-  dot.classList.remove('bg-emerald-500', 'bg-amber-400', 'bg-rose-500', 'animate-pulse');
-  if (status === 'syncing') {
-    dot.classList.add('bg-amber-400', 'animate-pulse');
-    dot.title = '正在同步到云端...';
-  } else if (status === 'error') {
-    dot.classList.add('bg-rose-500');
-    dot.title = '云端同步失败，已保存在本地（联网后将自动重试）';
-  } else {
-    dot.classList.add('bg-emerald-500');
-    dot.title = '云端已同步';
-  }
+  const labels = { syncing: '同步中', pending: '待同步', synced: '已同步', error: '同步失败', offline: '离线' };
+  const colors = { synced: 'bg-emerald-500', error: 'bg-rose-500' };
+  dot.className = 'w-2 h-2 rounded-full ' + (colors[status] || 'bg-amber-400');
+  dot.title = labels[status];
+  document.getElementById('sync-status').textContent = labels[status];
+  document.getElementById('auth-sync-icon').classList.toggle('animate-spin', status === 'syncing');
 }
 
-async function applyCloudProgressToLocal(cloudRow, options = {}) {
-  const { switchLesson = true } = options;
-
-  // 1. 同步生词掌握记录到 localStorage
-  const keysToRemove = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key && key.startsWith(STORAGE_KEYS.MASTERY_PREFIX)) {
-      keysToRemove.push(key);
-    }
+function activateProfile(user) {
+  const owner = user?.id || 'guest';
+  if (profile?.local.owner === owner) return;
+  if (profile) {
+    clearTimeout(profile.timer);
+    if (state.lessonData) window.dispatchEvent(new Event('kr:beforeload'));
+    state.lessonData = null;
+    window.KRStudy?.close?.();
+    window.KRListening?.close?.();
+    window.KRKnowledge?.close?.();
+    window.KROffline?.close?.();
   }
-  keysToRemove.forEach(k => localStorage.removeItem(k));
-
-  const masteredVocab = cloudRow.mastered_vocab && typeof cloudRow.mastered_vocab === 'object'
-    ? cloudRow.mastered_vocab
-    : {};
-  Object.entries(masteredVocab).forEach(([lessonId, ids]) => {
-    if (Array.isArray(ids)) {
-      localStorage.setItem(`${STORAGE_KEYS.MASTERY_PREFIX}${lessonId}`, JSON.stringify(ids));
-    }
-  });
-
-  // 2. 同步测验成绩到 localStorage
-  const quizScores = cloudRow.quiz_scores && typeof cloudRow.quiz_scores === 'object'
-    ? cloudRow.quiz_scores
-    : {};
-  localStorage.setItem(STORAGE_KEYS.QUIZ_SCORES, JSON.stringify(quizScores));
-
-  // 3. 应用 last_lesson 并刷新当前页面状态与 UI
-  const targetLesson = cloudRow.last_lesson;
-  if (switchLesson && targetLesson && LESSONS.includes(targetLesson) && targetLesson !== state.currentLessonPath) {
-    await loadLesson(targetLesson, true);
-  } else if (state.lessonData) {
-    loadMasteryFromStorage(state.lessonData.lesson_id);
-    loadQuizAnswersFromStorage(state.currentLessonPath);
-    renderVocabulary();
-    renderExercises();
-  }
-}
-
-async function syncProgressToCloud() {
-  if (!supabaseClient || !state.currentUser) return;
-  if (!navigator.onLine) {
-    setPendingCloudSync(true);
-    setSyncDotState('error');
-    return;
-  }
-  setSyncDotState('syncing');
+  profile = { local: Progress.store(localStorage, owner), selected: false, initial: true,
+    timer: null, running: false, again: false, retry: 2000 };
+  state.currentUser = user;
+  state.activeTab = localStorage.getItem(profile.local.key + ':tab') ||
+    localStorage.getItem(STORAGE_KEYS.ACTIVE_TAB) || 'vocabulary';
+  updateAuthHeaderUI();
+  closeAuthModal();
+  document.getElementById('backup-dialog').close();
+  document.getElementById('auth-password-input').value = '';
+  notifyProgress('');
+  state.masteredIds.clear();
+  state.quizAnswers = {};
+  let path = LESSONS[0];
   try {
-    const payload = {
-      user_id: state.currentUser.id,
-      mastered_vocab: collectLocalMasteredVocab(),
-      quiz_scores: getAllQuizScoresFromStorage(),
-      last_lesson: state.currentLessonPath
-    };
-    const { error } = await supabaseClient
-      .from('user_progress')
-      .upsert(payload, { onConflict: 'user_id' });
-
-    if (error) throw error;
-    setPendingCloudSync(false);
-    setSyncDotState('synced');
+    path = profile.local.read().doc.last?.[0] || path;
+    showLegacyNotice();
   } catch (err) {
-    console.error('上传学习进度到 Supabase 失败:', err);
-    setPendingCloudSync(true);
-    setSyncDotState('error');
+    storageError(err);
   }
+  window.dispatchEvent(new Event('kr:profile'));
+  loadLesson(path, false);
+  if (user) scheduleSync(0);
 }
 
-async function reconcileCloudProgress({ force = false, mergeLocal = false, switchLesson = false } = {}) {
-  if (!supabaseClient || !state.currentUser) return;
-  const now = Date.now();
-  if (!force && state.lastCloudReconcileAt && now - state.lastCloudReconcileAt < 30000) {
+function scheduleSync(delay = 350) {
+  if (!state.currentUser) return;
+  const session = profile;
+  clearTimeout(session.timer);
+  if (session.running) {
+    session.again = true;
     return;
   }
   if (!navigator.onLine) {
-    if (hasPendingCloudSync()) setSyncDotState('error');
+    setSyncDotState(session.local.read().pending ? 'pending' : 'offline');
     return;
   }
-
-  state.lastCloudReconcileAt = now;
-  setSyncDotState('syncing');
-  try {
-    const { data, error } = await supabaseClient
-      .from('user_progress')
-      .select('user_id, mastered_vocab, quiz_scores, last_lesson')
-      .eq('user_id', state.currentUser.id)
-      .maybeSingle();
-
-    if (error) throw error;
-
-    if (!data) {
-      await syncProgressToCloud();
-      return;
-    }
-
-    const shouldMerge = mergeLocal || hasPendingCloudSync();
-    if (shouldMerge) {
-      const localMastered = collectLocalMasteredVocab();
-      const localScores = getAllQuizScoresFromStorage();
-      const mergedMastered = mergeMasteredVocab(localMastered, data.mastered_vocab);
-      const mergedScores = mergeQuizScores(localScores, data.quiz_scores);
-      const mergedRow = {
-        mastered_vocab: mergedMastered,
-        quiz_scores: mergedScores,
-        last_lesson: data.last_lesson || state.currentLessonPath
-      };
-
-      await applyCloudProgressToLocal(mergedRow, { switchLesson });
-
-      const changedFromCloud =
-        JSON.stringify(mergedMastered) !== JSON.stringify(data.mastered_vocab || {}) ||
-        JSON.stringify(mergedScores) !== JSON.stringify(data.quiz_scores || {});
-
-      if (changedFromCloud || hasPendingCloudSync()) {
-        await syncProgressToCloud();
-      } else {
-        setPendingCloudSync(false);
-        setSyncDotState('synced');
-      }
-    } else {
-      await applyCloudProgressToLocal(data, { switchLesson });
-      setSyncDotState('synced');
-    }
-  } catch (err) {
-    console.error('云端进度同步失败:', err);
-    setSyncDotState('error');
-  }
+  setSyncDotState(delay ? 'pending' : 'syncing');
+  session.timer = setTimeout(() => runSync(session), delay);
 }
 
-async function syncProgressOnSignIn(user) {
-  if (!supabaseClient || !user) return;
-  await reconcileCloudProgress({ force: true, mergeLocal: true, switchLesson: true });
+async function runSync(session) {
+  if (session !== profile) return;
+  session.running = true;
+  setSyncDotState('syncing');
+  try {
+    const remote = Progress.cloud(supabaseClient, session.local.owner);
+    const record = await Progress.reconcile(session.local, remote, () => session === profile);
+    if (session !== profile) return;
+    session.retry = 2000;
+    const last = record.doc.last?.[0];
+    if (session.initial && !session.selected && last && last !== requestedPath) {
+      loadLesson(last, false);
+    } else {
+      refreshRecords();
+    }
+    window.dispatchEvent(new Event('kr:progress'));
+    session.initial = false;
+    session.again ||= record.pending;
+    if (session.errorShown) notifyProgress('');
+    setSyncDotState(record.pending ? 'pending' : 'synced');
+  } catch (err) {
+    if (session !== profile) return;
+    console.warn('同步未完成', err);
+    session.errorShown = true;
+    setSyncDotState('error');
+    const incompatible = err.message?.startsWith('学习记录格式') || err.message?.startsWith('云端有无法识别');
+    if (incompatible) {
+      notifyProgress(err.message);
+      refreshRecords();
+    } else {
+      notifyProgress('暂时无法同步，本机记录已保留。可稍后点击同步按钮重试。');
+      session.timer = setTimeout(() => scheduleSync(0), session.retry);
+      session.retry = Math.min(session.retry * 2, 60000);
+    }
+  } finally {
+    session.running = false;
+    if (profile === session && session.again) {
+      session.again = false;
+      scheduleSync(0);
+    }
+  }
 }
 
 function updateAuthHeaderUI() {
@@ -1977,6 +1754,7 @@ function updateAuthHeaderUI() {
     userPanel.classList.add('hidden');
     userPanel.classList.remove('inline-flex');
     emailEl.textContent = '';
+    emailEl.title = '';
   }
 }
 
@@ -2140,7 +1918,6 @@ function initAuth() {
         }
       } finally {
         if (submitBtn) submitBtn.disabled = false;
-        setAuthModalMode(state.authMode);
       }
     });
   }
@@ -2155,7 +1932,7 @@ function initAuth() {
           type: 'signup',
           email: state.pendingVerifyEmail,
           options: {
-            emailRedirectTo: window.location.origin + window.location.pathname
+            emailRedirectTo: getAuthRedirectUrl()
           }
         });
         if (error) throw error;
@@ -2174,48 +1951,37 @@ function initAuth() {
     });
   }
 
-  if (syncBtn) {
-    syncBtn.addEventListener('click', () => {
-      reconcileCloudProgress({ force: true, mergeLocal: false, switchLesson: false });
-    });
-  }
-
-  if (signoutBtn) {
-    signoutBtn.addEventListener('click', async () => {
-      if (!supabaseClient) return;
-      setPendingCloudSync(false);
-      await supabaseClient.auth.signOut();
-    });
-  }
-
+  syncBtn?.addEventListener('click', () => scheduleSync(0));
+  signoutBtn?.addEventListener('click', async () => {
+    try {
+      const { error } = await supabaseClient.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+    } catch {
+      notifyProgress('退出失败，请检查网络后重试。本机进度已保留。');
+    }
+  });
   window.addEventListener('online', () => {
-    if (state.currentUser && hasPendingCloudSync()) {
-      reconcileCloudProgress({ force: true, mergeLocal: true, switchLesson: false });
+    if (!state.lessonData && !document.getElementById('error-state').classList.contains('hidden')) {
+      loadLesson(requestedPath, rememberSelection);
+    }
+    scheduleSync(0);
+  });
+  window.addEventListener('storage', e => {
+    if (e.key === profile.local.key && e.newValue) {
+      try {
+        refreshRecords();
+        window.dispatchEvent(new Event('kr:progress'));
+        if (profile.local.read().pending) scheduleSync();
+      } catch (error) { storageError(error); }
     }
   });
-
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.currentUser) {
-      reconcileCloudProgress({ force: false, mergeLocal: false, switchLesson: false });
-    }
+    if (document.visibilityState === 'visible') scheduleSync(0);
   });
-
   if (supabaseClient) {
-    supabaseClient.auth.onAuthStateChange(async (event, session) => {
-      if (session && session.user) {
-        state.currentUser = session.user;
-        updateAuthHeaderUI();
-        closeAuthModal();
-
-        if (state.lastSyncedUserId !== session.user.id) {
-          state.lastSyncedUserId = session.user.id;
-          await syncProgressOnSignIn(session.user);
-        }
-      } else {
-        state.currentUser = null;
-        state.lastSyncedUserId = null;
-        updateAuthHeaderUI();
-      }
+    // Do not wait on Supabase queries inside its auth callback.
+    supabaseClient.auth.onAuthStateChange((event, session) => {
+      activateProfile(session?.user || null);
     });
   }
 }

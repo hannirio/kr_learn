@@ -1,9 +1,25 @@
-const APP_CACHE_NAME = 'kr-learn-app-v1';
+importScripts('./lessons.js');
+const APP_CACHE_NAME = 'kr-learn-app-v3';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
   '/styles.css',
+  '/study.css',
+  '/lessons.js',
+  '/progress.js',
+  '/backup.js',
   '/app.js',
+  '/mobile.js',
+  '/study.js',
+  '/audio.js',
+  '/listening.js',
+  '/listening.css',
+  '/knowledge.js',
+  '/knowledge.css',
+  '/offline.js',
+  '/offline.css',
+  '/tutor.js',
+  ...self.KR_LESSONS.map(lesson => '/' + lesson.path),
   '/vendor/supabase.js'
 ];
 
@@ -11,7 +27,6 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(APP_CACHE_NAME)
       .then((cache) => cache.addAll(PRECACHE_URLS))
-      .catch(() => {})
       .then(() => self.skipWaiting())
   );
 });
@@ -47,10 +62,10 @@ self.addEventListener('fetch', (event) => {
   // Network-First：优先拉取最新界面与课程，断网时自动回退本地缓存
   event.respondWith(
     fetch(request, { cache: 'no-cache' })
-      .then((networkRes) => {
+      .then(async (networkRes) => {
         if (networkRes && networkRes.ok && networkRes.type === 'basic') {
           const clone = networkRes.clone();
-          caches.open(APP_CACHE_NAME).then((cache) => cache.put(request, clone));
+          await caches.open(APP_CACHE_NAME).then(cache => cache.put(request, clone)).catch(() => {});
         }
         return networkRes;
       })

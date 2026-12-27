@@ -1,0 +1,40 @@
+.kr-shortcuts {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px;
+}
+.kr-shortcuts button, #kr-study .kr-shortcuts button, #knowledge-open, #listening-open {
+  background: var(--reader-wash); color: var(--reader-accent);
+  min-height: 42px; border-radius: 11px; padding: 6px; border: none;
+  font-weight: 650; font-size: 13px; white-space: nowrap;
+}
+#knowledge-open { margin-left: 10px; padding: 6px 12px; }
+#listening-open { padding: 6px 14px; }
+@media (max-width: 1023px) {
+  #knowledge-open { margin: 0; padding: 4px; background: transparent; }
+}
+@media (max-width: 370px) {
+  #vocab-toolbar .toolbar-progress { gap: 6px; }
+  #vocab-progress-badge { padding: 2px 4px; font-size: 11px; }
+  #filters-toggle svg { display:none; }
+}
+#kr-offline {
+  margin: auto; background: var(--reader-card); color: var(--reader-ink); line-height: 1.6;
+  padding: 14px 20px 22px; border-radius: 20px; max-height: 92vh; max-height: 92dvh;
+  max-width: none; width: min(440px, calc(100% - 24px)); overflow-y: auto; overscroll-behavior: contain;
+}
+#kr-offline::backdrop { background: #0f172a80; }
+#kr-offline p { color: var(--reader-note); font-size: 13px; margin-top: 8px; }
+#kr-offline #offline-text { margin: 0 0 18px; color: var(--reader-accent); }
+#kr-offline label { display: block; margin-bottom: 12px; font-weight: 600; font-size: 14px; }
+#kr-offline select, #kr-offline .offline-actions button {
+  width: 100%; border: 1px solid var(--reader-line); background: var(--reader-card); border-radius: 12px;
+  padding: 8px 10px; font-size: 14px; min-height: 44px; margin-top: 4px; font-weight: 500;
+}
+#kr-offline select { color: var(--reader-ink); }
+.offline-meter { padding: 14px; border-radius: 14px; background: var(--reader-field); font-size: 14px; }
+.offline-meter > div { display: flex; justify-content: space-between; flex-wrap: wrap; }
+.offline-meter progress { display: block; width: 100%; height: 10px; margin-top: 10px; accent-color: #4f46e5; }
+#kr-offline .offline-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px 8px; margin: 10px 0 18px; }
+#kr-offline .offline-actions :is(#offline-stop,#offline-save) {
+  grid-column: span 2; background: #4f46e5; color: white; font-weight: 600;
+}
+#kr-offline button:disabled { opacity: .5; }

@@ -7,10 +7,15 @@
     "build:css": "tailwindcss -i ./src/input.css -o ./www/styles.css --minify",
     "watch:css": "tailwindcss -i ./src/input.css -o ./www/styles.css --watch",
     "sync:vendor": "mkdir -p www/vendor && cp node_modules/@supabase/supabase-js/dist/umd/supabase.js www/vendor/supabase.js",
-    "build": "npm run sync:vendor && npm run build:css",
+    "build": "npm run build:catalog && npm run sync:vendor && npm run build:css",
     "cap:sync": "npm run build && npx cap sync",
     "cap:android": "npx cap open android",
-    "cap:ios": "npx cap open ios"
+    "cap:ios": "npx cap open ios",
+    "build:catalog": "node scripts/catalog.cjs",
+    "test": "node scripts/catalog.cjs --check && node --test tests/*.test.cjs",
+    "test:browser": "python3 tests/browser.py && python3 tests/mobile.py && python3 tests/study.py && python3 tests/listening.py && python3 tests/knowledge.py && python3 tests/offline.py",
+    "preview": "python3 -m http.server 8000 --bind 127.0.0.1 --directory www",
+    "cap:offline": "npm run build && node scripts/offline-native.cjs"
   },
   "repository": {
     "type": "git",
@@ -33,6 +38,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",
+    "@electric-sql/pglite": "0.3.14",
     "tailwindcss": "^3.4.19"
   }
 }

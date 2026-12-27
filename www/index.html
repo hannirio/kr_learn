@@ -3,67 +3,148 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>延世韩国语 1 · 交互式精学工作台</title>
+  <title>延世韩国语 · 精学工作台</title>
   <!-- 本地编译样式（含 Tailwind CSS 与移动端适配） -->
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./study.css" />
+  <link rel="stylesheet" href="./listening.css" />
+  <link rel="stylesheet" href="./knowledge.css" />
+  <link rel="stylesheet" href="./offline.css" />
 </head>
 <body class="min-h-screen flex flex-col selection:bg-brand-100 selection:text-brand-700">
 
-  <!-- 顶部导航栏 (Sticky Header) -->
-  <header class="sticky top-0 z-40 safe-top bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6">
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
-        
-        <!-- 左侧：Logo、教材名与课程切换下拉菜单 -->
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-accent-600 flex items-center justify-center text-white font-kr font-bold text-lg shadow-sm shrink-0">
-              한
-            </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-semibold uppercase tracking-wider text-brand-600 bg-brand-50 px-2 py-0.5 rounded-md border border-brand-100">Yonsei Korean 1</span>
-                <span id="tts-voice-badge" class="hidden sm:inline-flex items-center gap-1 text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md" title="当前绑定的韩语 TTS 语音引擎">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                  <span id="tts-voice-name">检测韩语语音中...</span>
-                </span>
-              </div>
-              <h1 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2 mt-0.5 truncate">
-                <span>延世韩国语精学工作台</span>
-              </h1>
-            </div>
-          </div>
-
-          <!-- 课程选择下拉框 (移动端独占一行全宽，桌面端紧随标题) -->
-          <div class="relative w-full sm:w-auto md:ml-4">
+  <header id="lesson-header" class="sticky top-0 z-40 safe-top bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+    <div class="reader-frame">
+      <div class="lesson-bar">
+        <div class="reader-brand">
+          <span class="brand-mark font-kr" aria-hidden="true">한</span>
+          <h1>延世韩国语</h1>
+        </div>
+          <div class="lesson-picker relative min-w-0">
             <label for="lesson-select" class="sr-only">选择课程</label>
             <select
               id="lesson-select"
               class="w-full sm:w-auto appearance-none bg-slate-50 hover:bg-slate-100 text-slate-800 text-sm font-medium rounded-xl pl-3.5 pr-9 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition cursor-pointer truncate"
             >
-              <option value="data/book1/lesson1.json">第 1 册 · 第 1 课 · 인사 (问候)</option>
-              <option value="data/book1/lesson2.json">第 1 册 · 第 2 课 · 학교와 집 (学校和家)</option>
-              <option value="data/book1/lesson3.json">第 1 册 · 第 3 课 · 가족과 친구 (家人和朋友)</option>
-              <option value="data/book1/lesson4.json">第 1 册 · 第 4 课 · 음식 (饮食)</option>
-              <option value="data/book1/lesson5.json">第 1 册 · 第 5 课 · 하루 생활 (一天的生活)</option>
-              <option value="data/book1/lesson6.json">第 1 册 · 第 6 课 · 물건 사기 (购物)</option>
-              <option value="data/book1/lesson7.json">第 1 册 · 第 7 课 · 교통 (交通)</option>
-              <option value="data/book1/lesson8.json">第 1 册 · 第 8 课 · 전화 (电话)</option>
-              <option value="data/book1/lesson9.json">第 1 册 · 第 9 课 · 날씨와 계절 (天气和季节)</option>
-              <option value="data/book1/lesson10.json">第 1 册 · 第 10 课 · 휴일과 방학 (节假日)</option>
-              <option value="data/book2/lesson1.json">第 2 册 · 第 1 课 · 소개 (介绍)</option>
+              <option>加载课程目录…</option>
             </select>
+            <div id="lesson-label" aria-hidden="true">
+              <span></span><strong class="font-kr" lang="ko"></strong>
+            </div>
             <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-500">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
               </svg>
             </div>
           </div>
+        <button id="study-open" type="button" aria-haspopup="dialog">今日学习</button>
+        <div id="desktop-account">
+          <div id="account-controls">
+          <button id="backup-open" type="button" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">学习备份</button>
+          <!-- 未登录状态：登录与同步 按钮 -->
+          <button
+            id="auth-open-modal-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 text-white hover:bg-brand-700 transition shadow-sm"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+            <span>登录与同步</span>
+          </button>
+
+          <!-- 已登录状态：显示邮箱、手动同步与退出按钮 -->
+          <div id="auth-user-panel" class="hidden items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-xl border border-slate-200/80">
+            <span id="auth-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="云端已同步"></span>
+            <span id="sync-status" class="text-xs font-medium text-slate-600" role="status"></span>
+            <span id="auth-user-email" class="text-xs font-medium text-slate-700 max-w-[120px] sm:max-w-[170px] truncate" title=""></span>
+            <button
+              id="auth-sync-btn"
+              type="button"
+              class="p-1 rounded-md text-slate-500 hover:text-brand-600 hover:bg-white transition"
+              title="立即从云端同步进度"
+              aria-label="立即同步"
+            >
+              <svg id="auth-sync-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+            <button
+              id="auth-signout-btn"
+              type="button"
+              class="text-xs font-semibold text-slate-500 hover:text-rose-600 px-1.5 py-0.5 rounded-md hover:bg-white transition"
+            >
+              退出
+            </button>
+          </div>
+          </div>
+        </div>
+        <button id="settings-open" type="button" aria-label="学习设置与账号" aria-haspopup="dialog" title="学习设置与账号">
+          <svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 6h8m6 0h4M3 12h2m6 0h10M3 18h11m6 0h1"/>
+            <circle cx="14" cy="6" r="2.5"/><circle cx="8" cy="12" r="2.5"/><circle cx="17" cy="18" r="2.5"/>
+          </svg>
+          <span id="quick-sync-state" hidden></span>
+        </button>
+      </div>
+      <div class="lesson-navigation">
+        <div class="sr-only">
+          <span id="lesson-badge" class="text-xs font-bold text-white bg-brand-600 px-2 py-0.5 rounded-md">Lesson 1</span>
+          <h2 id="lesson-title-kr" class="text-lg font-bold font-kr text-slate-900">인사</h2>
+          <span id="lesson-title-cn" class="text-sm font-medium text-slate-500">问候</span>
         </div>
 
-        <!-- 右侧：全局 TTS 语速切换开关、停止按钮与云同步登录 -->
-        <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 border-t md:border-t-0 pt-2 md:pt-0 border-slate-100">
-          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+        <nav class="lesson-tabs" aria-label="学习模块导航">
+          <button
+            type="button"
+            data-tab="vocabulary"
+            class="tab-nav-btn group relative flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-brand-600 text-brand-600 whitespace-nowrap transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+            <span class="tab-long">生词精学</span><span class="tab-short">生词</span>
+            <span id="tab-count-vocabulary" class="text-xs px-1.5 py-0.2 rounded-full bg-brand-50 text-brand-700 font-semibold">0</span>
+          </button>
+
+          <button
+            type="button"
+            data-tab="grammar"
+            class="tab-nav-btn group relative flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+            <span class="tab-long">核心语法</span><span class="tab-short">语法</span>
+            <span id="tab-count-grammar" class="text-xs px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 font-semibold">0</span>
+          </button>
+
+          <button
+            type="button"
+            data-tab="dialogues"
+            class="tab-nav-btn group relative flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+            </svg>
+            <span class="tab-long">课文对话</span><span class="tab-short">对话</span>
+            <span id="tab-count-dialogues" class="text-xs px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 font-semibold">0</span>
+          </button>
+
+          <button
+            type="button"
+            data-tab="exercises"
+            class="tab-nav-btn group relative flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span class="tab-long">随堂测验</span><span class="tab-short">测验</span>
+            <span id="tab-count-exercises" class="text-xs px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 font-semibold">0</span>
+          </button>
+        </nav>
+        <div id="desktop-rate">
+          <div id="rate-controls" class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
             <span class="text-xs font-medium text-slate-500 pl-2 pr-1 flex items-center gap-1">
               <svg class="w-3.5 h-3.5 text-brand-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
@@ -88,6 +169,60 @@
             </button>
           </div>
 
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <dialog id="reader-settings" aria-labelledby="settings-title">
+    <div class="settings-heading">
+      <h2 id="settings-title">学习设置</h2>
+      <form method="dialog"><button type="submit" aria-label="关闭学习设置">完成</button></form>
+    </div>
+    <section class="kr-shortcuts" aria-label="学习工具">
+      <button type="button" data-tool="listening">听说训练</button>
+      <button type="button" data-tool="knowledge">知识库</button>
+      <button type="button" data-tool="offline" id="offline-open">离线下载</button>
+    </section>
+    <section class="settings-compact">
+      <h3>账号与进度</h3>
+      <div id="compact-account"></div>
+    </section>
+    <section class="settings-compact">
+      <h3>朗读语速</h3>
+      <div id="compact-rate"></div>
+    </section>
+    <section>
+      <h3>显示模式</h3>
+      <div class="settings-choices" role="group" aria-label="显示模式">
+        <button type="button" data-theme-choice="auto">跟随系统</button>
+        <button type="button" data-theme-choice="light">浅色</button>
+        <button type="button" data-theme-choice="dark">深色</button>
+      </div>
+    </section>
+    <section>
+      <h3>学习内容字号</h3>
+      <div class="settings-choices" role="group" aria-label="学习内容字号">
+        <button type="button" data-font-choice="normal">标准</button>
+        <button type="button" data-font-choice="large">大</button>
+        <button type="button" data-font-choice="larger">特大</button>
+      </div>
+    </section>
+    <label class="settings-toggle"><span>在本机记住上次阅读位置</span><input id="resume-enabled" type="checkbox"></label>
+    <label class="settings-toggle settings-compact"><span>滑动后显示单手翻页栏</span><input id="nav-enabled" type="checkbox"></label>
+    <p id="tts-voice-badge" class="hidden mt-4 text-xs text-slate-500"><span id="tts-voice-name">检测韩语语音中…</span></p>
+  </dialog>
+
+  <nav id="reader-jump" hidden aria-label="阅读定位">
+    <button id="item-prev" type="button">上一条</button>
+    <span id="item-counter"></span>
+    <button id="item-next" type="button">下一条</button>
+    <button id="item-top" type="button">回顶部</button>
+  </nav>
+  <div id="reader-play" hidden aria-label="朗读控制">
+    <span id="reader-play-label">朗读中</span>
+    <button id="playback-rate" type="button" aria-label="切换语速">1.0×</button>
+    <button id="playback-pause" type="button">暂停</button>
           <button
             id="global-stop-tts-btn"
             type="button"
@@ -98,111 +233,16 @@
             <span>停止朗读</span>
           </button>
 
-          <!-- 未登录状态：Sign In / Sync 按钮 -->
-          <button
-            id="auth-open-modal-btn"
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 text-white hover:bg-brand-700 transition shadow-sm"
-          >
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-            </svg>
-            <span>Sign In / Sync</span>
-          </button>
-
-          <!-- 已登录状态：显示邮箱、手动同步与退出按钮 -->
-          <div id="auth-user-panel" class="hidden items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-xl border border-slate-200/80">
-            <span id="auth-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="云端已同步"></span>
-            <span id="auth-user-email" class="text-xs font-medium text-slate-700 max-w-[120px] sm:max-w-[170px] truncate" title=""></span>
-            <button
-              id="auth-sync-btn"
-              type="button"
-              class="p-1 rounded-md text-slate-500 hover:text-brand-600 hover:bg-white transition"
-              title="立即从云端同步进度"
-              aria-label="立即同步"
-            >
-              <svg id="auth-sync-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </button>
-            <button
-              id="auth-signout-btn"
-              type="button"
-              class="text-xs font-semibold text-slate-500 hover:text-rose-600 px-1.5 py-0.5 rounded-md hover:bg-white transition"
-            >
-              退出
-            </button>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- 课程横幅信息 + 四大核心模块 Tab 切换栏 -->
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between border-t border-slate-100 pt-2">
-        <!-- 当前课程标题 -->
-        <div class="flex items-baseline gap-2.5 py-1.5">
-          <span id="lesson-badge" class="text-xs font-bold text-white bg-brand-600 px-2 py-0.5 rounded-md">Lesson 1</span>
-          <h2 id="lesson-title-kr" class="text-lg font-bold font-kr text-slate-900">인사</h2>
-          <span id="lesson-title-cn" class="text-sm font-medium text-slate-500">问候</span>
-        </div>
-
-        <!-- 四大核心 Tab 导航 -->
-        <nav class="flex items-center gap-1 overflow-x-auto no-scrollbar -mb-px pt-1 sm:pt-0" aria-label="学习模块导航">
-          <button
-            type="button"
-            data-tab="vocabulary"
-            class="tab-nav-btn group relative flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-brand-600 text-brand-600 whitespace-nowrap transition"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-            </svg>
-            <span>生词精学</span>
-            <span id="tab-count-vocabulary" class="text-xs px-1.5 py-0.2 rounded-full bg-brand-50 text-brand-700 font-semibold">0</span>
-          </button>
-
-          <button
-            type="button"
-            data-tab="grammar"
-            class="tab-nav-btn group relative flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-            </svg>
-            <span>核心语法</span>
-            <span id="tab-count-grammar" class="text-xs px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 font-semibold">0</span>
-          </button>
-
-          <button
-            type="button"
-            data-tab="dialogues"
-            class="tab-nav-btn group relative flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-            </svg>
-            <span>课文对话</span>
-            <span id="tab-count-dialogues" class="text-xs px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 font-semibold">0</span>
-          </button>
-
-          <button
-            type="button"
-            data-tab="exercises"
-            class="tab-nav-btn group relative flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>随堂测验</span>
-            <span id="tab-count-exercises" class="text-xs px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 font-semibold">0</span>
-          </button>
-        </nav>
-      </div>
-    </div>
-  </header>
+  </div>
 
   <!-- 主内容区 -->
   <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
 
+    <div id="progress-alert" role="alert" class="hidden mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"></div>
+    <div id="legacy-note" hidden class="mb-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-700">
+      检测到旧版学习记录，原件已保留。请确认归属后再导入。
+      <button type="button" id="legacy-review" class="underline font-semibold">查看记录</button>
+    </div>
     <!-- 加载与错误提示状态 -->
     <div id="loading-state" class="py-20 text-center">
       <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 mb-3 animate-pulse">
@@ -225,31 +265,28 @@
     <!-- ==================== TAB 1: 生词精学 (Vocabulary) ==================== -->
     <section id="tab-panel-vocabulary" class="tab-panel hidden tab-fade-enter space-y-5">
       
-      <!-- 掌握度进度条与控制面板 -->
-      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-4">
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          
+      <div id="vocab-toolbar" class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm">
+        <div class="toolbar-progress">
           <!-- 掌握进度统计 -->
           <div class="flex-1 space-y-2">
             <div class="flex items-center justify-between text-xs font-medium">
               <div class="flex items-center gap-2">
-                <span class="text-slate-700 font-semibold">本课生词掌握进度</span>
+                <span class="progress-label text-slate-700 font-semibold">本课生词掌握进度</span>
                 <span id="vocab-progress-badge" class="px-2 py-0.5 rounded-full bg-accent-50 text-accent-700 font-semibold border border-accent-100">0 / 0 已掌握 (0%)</span>
               </div>
-              <button
-                id="reset-vocab-mastery-btn"
-                type="button"
-                class="text-slate-400 hover:text-rose-600 transition text-xs"
-                title="清空本课生词掌握记录"
-              >
-                重置掌握状态
-              </button>
             </div>
             <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
               <div id="vocab-progress-bar" class="h-full bg-gradient-to-r from-brand-500 to-accent-500 transition-all duration-300" style="width: 0%"></div>
             </div>
           </div>
 
+          <button type="button" id="knowledge-open" data-tool="knowledge" aria-haspopup="dialog">知识库</button>
+          <button id="filters-toggle" type="button" aria-controls="filters-body" aria-expanded="false">
+            <span>筛选与遮罩</span>
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+        <div id="filters-body">
           <!-- 记忆遮罩与筛选控制按钮组 -->
           <div class="flex flex-wrap items-center gap-2">
             <button
@@ -286,8 +323,6 @@
               <span>仅看未掌握生词</span>
             </button>
           </div>
-        </div>
-
         <!-- 搜索框与词性快速筛选 -->
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
           <!-- 词性分类标签 -->
@@ -300,6 +335,7 @@
             <input
               id="vocab-search-input"
               type="text"
+              aria-label="搜索本课生词"
               placeholder="搜索韩文、中文释义或音变..."
               class="w-full pl-9 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500 focus:bg-white transition"
             />
@@ -313,6 +349,18 @@
             >
               ×
             </button>
+          </div>
+        </div>
+          <div class="tools-actions">
+            <button id="filters-clear" type="button">清除筛选与遮罩</button>
+              <button
+                id="reset-vocab-mastery-btn"
+                type="button"
+                class="text-slate-400 hover:text-rose-600 transition text-xs"
+                title="清空本课生词掌握记录"
+              >
+                重置掌握状态
+              </button>
           </div>
         </div>
       </div>
@@ -365,6 +413,7 @@
       <!-- 顶部控制栏：顺序连播 + 中文翻译显示/隐藏 + 发音提示开关 -->
       <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" id="listening-open" data-tool="listening" aria-haspopup="dialog">听说训练</button>
           <button
             id="play-all-dialogues-btn"
             type="button"
@@ -478,10 +527,40 @@
   </main>
 
   <!-- 页脚 -->
-  <footer class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 safe-bottom border-t border-slate-200/60 text-center text-xs text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-2">
-    <span>《延世韩国语 1》结构化交互学习网页 · 浏览器原生韩语 TTS 驱动</span>
-    <span>提示：开启“记忆遮罩模式”后，鼠标悬停或点击词条即可临时揭开内容</span>
+  <footer id="reader-footer" class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 safe-bottom border-t border-slate-200/60 text-center text-xs text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-2">
+    <span>延世韩国语 · 精学工作台</span>
+    <span>开启遮罩后，点击模糊的内容可临时揭开答案</span>
   </footer>
+
+  <dialog id="backup-dialog" aria-labelledby="backup-title" class="m-auto w-full max-w-md rounded-2xl p-5 text-slate-800 shadow-xl backdrop:bg-slate-900/50">
+    <div class="flex items-center justify-between gap-3">
+      <h2 id="backup-title" class="text-lg font-bold">学习备份</h2>
+      <form method="dialog"><button class="rounded-lg px-3 py-2 text-sm text-slate-600">关闭</button></form>
+    </div>
+    <p id="backup-owner" class="mt-2 break-all text-sm font-semibold text-brand-700"></p>
+    <p id="backup-count" class="mt-1 text-sm text-slate-600"></p>
+    <div class="mt-5 grid gap-3">
+      <button type="button" id="backup-export" class="rounded-xl bg-brand-600 p-3 text-sm font-semibold text-white">导出当前进度与备份</button>
+      <label id="backup-file-label" for="backup-file">
+        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4M12 16V3m-5 5 5-5 5 5"/>
+        </svg>
+        选择备份文件（JSON）
+        <input type="file" id="backup-file" accept=".json,application/json" class="sr-only">
+      </label>
+      <button type="button" id="backup-previous" class="rounded-xl border border-slate-200 px-3 py-2 text-sm">找回上次重置或导入前的记录</button>
+      <button type="button" id="backup-guest" class="rounded-xl border border-slate-200 px-3 py-2 text-sm">导入本机游客进度</button>
+      <section id="backup-legacy" hidden class="space-y-2 rounded-xl bg-brand-50 p-3 text-sm">
+        <h3 class="font-semibold">旧版未分账号的记录</h3>
+        <p id="legacy-count"></p>
+        <p>可能包含其他人的进度。请确认归属，导入后旧版原件仍保留在本机。</p>
+        <button id="legacy-export" type="button" class="mr-3 py-2 font-semibold text-brand-700">导出旧版原件</button>
+        <button id="legacy-import" type="button" class="py-2 font-semibold text-brand-700">导入当前身份</button>
+      </section>
+    </div>
+    <p class="mt-4 text-xs text-slate-500">恢复只补充缺失的记录，保留当前答案和手动取消的掌握标记。登录后，导入内容将随当前账号同步。</p>
+    <p id="backup-message" role="status" class="mt-2 text-sm font-medium text-brand-700"></p>
+  </dialog>
 
   <!-- 登录 / 注册 / 云同步模态框 -->
   <div
@@ -642,7 +721,17 @@
   <!-- 本地化 Supabase JS v2 -->
   <script src="./vendor/supabase.js"></script>
 
+  <script src="./lessons.js"></script>
+  <script src="./progress.js"></script>
+  <script src="./backup.js"></script>
   <!-- 主逻辑脚本 -->
+  <script src="./audio.js"></script>
   <script src="./app.js"></script>
+  <script src="./mobile.js"></script>
+  <script src="./study.js"></script>
+  <script src="./tutor.js"></script>
+  <script src="./listening.js"></script>
+  <script src="./knowledge.js"></script>
+  <script src="./offline.js"></script>
 </body>
 </html>
